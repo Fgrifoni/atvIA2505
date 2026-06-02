@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>CIFAR-10 Classifier</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap');
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #13131a;
+      --border: #2a2a3a;
+      --accent: #7c6cfc;
+      --accent2: #fc6c9a;
+      --text: #e8e8f0;
+      --muted: #6b6b80;
+      --ok: #4cfc8c;
+      --err: #fc4c6c;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Syne', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 24px;
+    }
+
+    h1 {
+      font-size: clamp(1.8rem, 5vw, 3rem);
+      font-weight: 800;
+      letter-spacing: -1px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-family: 'Space Mono', monospace;
+      font-size: .8rem;
+      margin-bottom: 48px;
+      letter-spacing: 1px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      width: 100%;
+      max-width: 560px;
+    }
+
+    /* Drop zone */
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      position: relative;
+    }
+    .dropzone:hover, .dropzone.over {
+      border-color: var(--accent);
+      background: rgba(124,108,252,.06);
+    }
+    .dropzone input[type=file] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%;
+    }
+    .dropzone .icon { font-size: 2.5rem; margin-bottom: 12px; }
+    .dropzone p { color: var(--muted); font-size: .9rem; }
+    .dropzone strong { color: var(--accent); }
+
+    /* Preview */
+    #preview-wrap {
+      display: none;
+      margin-top: 24px;
+      text-align: center;
+    }
+    #preview {
+      width: 128px; height: 128px;
+      object-fit: cover;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      image-rendering: pixelated;
+    }
+    #filename {
+      font-family: 'Space Mono', monospace;
+      font-size: .75rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    /* Button */
+    button {
+      width: 100%;
+      margin-top: 24px;
+      padding: 14px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border: none;
+      border-radius: 10px;
+      color: #fff;
+      font-family: 'Syne', sans-serif;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity .2s, transform .1s;
+    }
+    button:hover { opacity: .9; }
+    button:active { transform: scale(.98); }
+    button:disabled { opacity: .4; cursor: not-allowed; }
+
+    /* Result */
+    #result { display: none; margin-top: 28px; }
+
+    .result-main {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 20px;
+      background: rgba(124,108,252,.08);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      margin-bottom: 16px;
+    }
+    .result-emoji { font-size: 2.8rem; }
+    .result-label { font-size: 1.5rem; font-weight: 800; }
+    .result-conf {
+      font-family: 'Space Mono', monospace;
+      font-size: .85rem;
+      color: var(--accent);
+    }
+
+    .top3-title {
+      font-size: .7rem;
+      letter-spacing: 2px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    .bar-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .bar-label {
+      font-family: 'Space Mono', monospace;
+      font-size: .75rem;
+      width: 90px;
+      flex-shrink: 0;
+      color: var(--text);
+    }
+    .bar-track {
+      flex: 1;
+      height: 8px;
+      background: var(--border);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      transition: width .5s ease;
+    }
+    .bar-pct {
+      font-family: 'Space Mono', monospace;
+      font-size: .72rem;
+      color: var(--muted);
+      width: 44px;
+      text-align: right;
+    }
+
+    .meta {
+      font-family: 'Space Mono', monospace;
+      font-size: .7rem;
+      color: var(--muted);
+      margin-top: 14px;
+    }
+
+    /* Spinner */
+    .spinner {
+      display: inline-block;
+      width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #error-msg {
+      display: none;
+      margin-top: 16px;
+      padding: 12px 16px;
+      background: rgba(252,76,108,.1);
+      border: 1px solid var(--err);
+      border-radius: 8px;
+      color: var(--err);
+      font-family: 'Space Mono', monospace;
+      font-size: .8rem;
+    }
+
+    .api-url {
+      margin-top: 8px;
+      font-family: 'Space Mono', monospace;
+      font-size: .72rem;
+      color: var(--muted);
+    }
+    .api-url input {
+      background: #0a0a0f;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 6px;
+      width: 100%;
+      margin-top: 4px;
+      font-family: inherit;
+      font-size: inherit;
+    }
+  </style>
+</head>
+<body>
+  <h1>CIFAR-10 Classifier</h1>
+  <p class="subtitle">CNN · TensorFlow · FastAPI</p>
+
+  <div class="card">
+    <div class="api-url">
+      URL da API
+      <input type="text" id="api-url" value="http://localhost:8000" />
+    </div>
+
+    <div class="dropzone" id="dropzone" style="margin-top:20px">
+      <input type="file" id="file-input" accept="image/jpeg,image/png" />
+      <div class="icon">🖼️</div>
+      <p>Arraste uma imagem ou <strong>clique para selecionar</strong></p>
+      <p style="margin-top:4px;font-size:.75rem">JPEG · PNG</p>
+    </div>
+
+    <div id="preview-wrap">
+      <img id="preview" src="" alt="preview" />
+      <div id="filename"></div>
+    </div>
+
+    <button id="btn" disabled>Classificar</button>
+    <div id="error-msg"></div>
+
+    <div id="result">
+      <div class="result-main">
+        <div class="result-emoji" id="r-emoji">🐱</div>
+        <div>
+          <div class="result-label" id="r-label">—</div>
+          <div class="result-conf" id="r-conf">—</div>
+        </div>
+      </div>
+
+      <div class="top3-title">Top 3 classes</div>
+      <div id="top3"></div>
+
+      <div class="meta" id="r-meta"></div>
+    </div>
+  </div>
+
+  <script>
+    const EMOJIS = {
+      "avião":"✈️","automóvel":"🚗","pássaro":"🐦","gato":"🐱",
+      "cervo":"🦌","cachorro":"🐶","sapo":"🐸","cavalo":"🐴",
+      "navio":"🚢","caminhão":"🚛"
+    };
+
+    const dropzone   = document.getElementById('dropzone');
+    const fileInput  = document.getElementById('file-input');
+    const previewWrap= document.getElementById('preview-wrap');
+    const preview    = document.getElementById('preview');
+    const filenameEl = document.getElementById('filename');
+    const btn        = document.getElementById('btn');
+    const resultDiv  = document.getElementById('result');
+    const errorDiv   = document.getElementById('error-msg');
+
+    let selectedFile = null;
+
+    dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('over'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('over'));
+    dropzone.addEventListener('drop', e => {
+      e.preventDefault(); dropzone.classList.remove('over');
+      const f = e.dataTransfer.files[0];
+      if (f) setFile(f);
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) setFile(fileInput.files[0]);
+    });
+
+    function setFile(f) {
+      selectedFile = f;
+      preview.src = URL.createObjectURL(f);
+      filenameEl.textContent = f.name;
+      previewWrap.style.display = 'block';
+      btn.disabled = false;
+      resultDiv.style.display = 'none';
+      errorDiv.style.display = 'none';
+    }
+
+    btn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+
+      const apiBase = document.getElementById('api-url').value.replace(/\/$/, '');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span>Classificando...';
+      errorDiv.style.display = 'none';
+      resultDiv.style.display = 'none';
+
+      const fd = new FormData();
+      fd.append('file', selectedFile);
+
+      try {
+        const resp = await fetch(`${apiBase}/predict`, { method: 'POST', body: fd });
+        if (!resp.ok) {
+          const err = await resp.json();
+          throw new Error(err.detail || resp.statusText);
+        }
+        const data = await resp.json();
+        showResult(data);
+      } catch (e) {
+        errorDiv.textContent = `Erro: ${e.message}`;
+        errorDiv.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Classificar';
+      }
+    });
+
+    function showResult(data) {
+      document.getElementById('r-emoji').textContent  = EMOJIS[data.predicted_class] || '🔍';
+      document.getElementById('r-label').textContent  = data.predicted_class;
+      document.getElementById('r-conf').textContent   = `${data.confidence_percent}% de confiança`;
+      document.getElementById('r-meta').textContent   =
+        `⏱ ${data.inference_time_ms} ms  ·  arquivo: ${data.filename}`;
+
+      const top3El = document.getElementById('top3');
+      top3El.innerHTML = '';
+      for (const item of data.top3) {
+        top3El.innerHTML += `
+          <div class="bar-row">
+            <span class="bar-label">${item.class_pt}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${item.probability}%"></div></div>
+            <span class="bar-pct">${item.probability}%</span>
+          </div>`;
+      }
+
+      resultDiv.style.display = 'block';
+    }
+  </script>
+</body>
+</html>
